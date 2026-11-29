@@ -181,6 +181,60 @@ async function timGiaLap() {
   for (const [g, sau, chi] of goc) if (g && fs.existsSync(g)) await duyet(g, sau, chi, false);
   return kq.slice(0, 20);
 }
+// ----- Hình TikZ thực tế: dựng bằng LaTeX có trên máy (MiKTeX / TeX Live), lưu PDF vào thư mục riêng để lần sau dùng lại -----
+const PHAN_DAU_MD = String.raw`\documentclass[tikz,border=2pt]{standalone}
+\usepackage{amsmath,amssymb}
+\usepackage[utf8]{vietnam}
+\usetikzlibrary{calc,angles,quotes,intersections,arrows.meta,patterns,shadings,shadows,decorations.pathmorphing,decorations.markings,decorations.pathreplacing,shapes.geometric,shapes.misc,positioning,backgrounds,through,fadings,3d}
+% Thêm \usepackage, \usetikzlibrary, \definecolor, \tikzset, \newcommand… mà hình thực tế của bạn cần vào tệp này.
+`;
+function thuMucTikzTT() { return path.join(app.getPath('documents'), 'GeoInk', 'Hình TikZ thực tế'); }
+let latexDaTim = null;
+function timLatex() {
+  if (latexDaTim) return latexDaTim;
+  const win = process.platform === 'win32', duoi = win ? '.exe' : '', ds = [];
+  (process.env.PATH || '').split(path.delimiter).forEach((d) => { if (d) ds.push(d); });
+  if (win) {
+    const pf = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs')].filter(Boolean);
+    pf.forEach((g) => { ds.push(path.join(g, 'MiKTeX', 'miktex', 'bin', 'x64'), path.join(g, 'MiKTeX', 'miktex', 'bin')); });
+    ['C:\\texlive', 'D:\\texlive'].forEach((g) => { try { fs.readdirSync(g).filter((n) => /^\d{4}$/.test(n)).sort().reverse().forEach((n) => ['windows', 'win64', 'win32'].forEach((b) => ds.push(path.join(g, n, 'bin', b)))); } catch (e) { } });
+  } else ds.push('/usr/bin', '/usr/local/bin', '/Library/TeX/texbin');
+  for (const ten of ['pdflatex', 'xelatex', 'lualatex']) for (const d of ds) { const f = path.join(d, ten + duoi); if (fs.existsSync(f)) { latexDaTim = latexDaTim || {}; if (!latexDaTim[ten]) latexDaTim[ten] = f; } }
+  return latexDaTim;
+}
+function chayLatex(exe, thuMuc, tep) {
+  return new Promise((ok) => execFile(exe, ['-interaction=nonstopmode', '-halt-on-error', '-output-directory', thuMuc, tep], { cwd: thuMuc, timeout: 120000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 },
+    (err, so) => ok({ loi: !!err, log: String(so || '').slice(-1500) })));
+}
+ipcMain.handle('tikz-anh', async (e, yc) => {
+  try {
+    const tm = thuMucTikzTT(); fs.mkdirSync(tm, { recursive: true });
+    const fDau = path.join(tm, 'phan-dau.tex'); if (!fs.existsSync(fDau)) fs.writeFileSync(fDau, PHAN_DAU_MD, 'utf8');
+    if (yc && yc.hd === 'moThuMuc') { shell.openPath(tm); return { ok: true }; }
+    const dau = fs.readFileSync(fDau, 'utf8') + '\n' + String((yc && yc.dauTep) || ''), ma = String((yc && yc.ma) || '');
+    const bam = crypto.createHash('sha1').update(dau + '\n' + ma).digest('hex').slice(0, 16), fPdf = path.join(tm, bam + '.pdf');
+    if (fs.existsSync(fPdf)) return { pdf: fs.readFileSync(fPdf).toString('base64'), duong: fPdf, coSan: true };
+    const lx = timLatex(); if (!lx) return { khongCoLatex: true };
+    const tam = fs.mkdtempSync(path.join(app.getPath('temp'), 'geoink-tikz-'));
+    const thu = [];
+    if (lx.pdflatex) thu.push([lx.pdflatex, dau]);
+    if (lx.xelatex) thu.push([lx.xelatex, dau.replace(/\\usepackage\[utf8\]\{vietnam\}/, '\\usepackage{fontspec}')]);
+    if (lx.lualatex && !lx.xelatex) thu.push([lx.lualatex, dau.replace(/\\usepackage\[utf8\]\{vietnam\}/, '\\usepackage{fontspec}')]);
+    // máy thiếu lớp standalone: dùng article (GeoInk tự cắt phần giấy trắng quanh hình)
+    const dauArticle = (d) => d.replace(/\\documentclass(\[[^\]]*\])?\{standalone\}/, '\\documentclass{article}\\pagestyle{empty}\\usepackage{tikz}');
+    thu.slice().forEach(([exe, d]) => thu.push([exe, dauArticle(d)]));
+    let log = '';
+    for (const [exe, dauDung] of thu) {
+      fs.writeFileSync(path.join(tam, 'hinh.tex'), dauDung + '\n\\begin{document}\n' + ma + '\n\\end{document}\n', 'utf8');
+      const kq = await chayLatex(exe, tam, 'hinh.tex'); log = kq.log;
+      const f = path.join(tam, 'hinh.pdf');
+      if (!kq.loi && fs.existsSync(f)) { fs.copyFileSync(f, fPdf); fs.rmSync(tam, { recursive: true, force: true }); return { pdf: fs.readFileSync(fPdf).toString('base64'), duong: fPdf }; }
+    }
+    fs.rmSync(tam, { recursive: true, force: true });
+    const dongLoi = (log.match(/^! .*$/m) || [''])[0];
+    return { loi: dongLoi || 'LaTeX không dựng được hình', log };
+  } catch (err) { return { loi: String(err.message || err) }; }
+});
 ipcMain.handle('gia-lap', async (e, yc) => {
   try {
     yc = yc || {};

@@ -2281,6 +2281,7 @@
   var LENH = {
     giaLap: function () { moMenuGiaLap($('.nut[data-lenh="giaLap"]')); },
     caiDatGiaLap: function () { moCaiDatGiaLap(); },
+    thuMucTikzTT: function () { if (!(MT && MT.tikzAnh)) return thongBao('Chỉ có ở bản GeoInk cho máy tính'); MT.tikzAnh({ hd: 'moThuMuc' }); thongBao('Thư mục chứa hình TikZ thực tế đã dựng · sửa tệp phan-dau.tex để thêm thư viện LaTeX'); },
     dongBoDrive: function () {   // mở thư viện; chưa kết nối thì hỏi kết nối Google Drive
       if (!GI.dongBo || !MT || !MT.ggGoi) return thongBao('Đồng bộ Google Drive chỉ có trong app GeoInk đã cài');
       GI.thuVien.mo(); var t = GI.dongBo.trangThai();
@@ -3447,7 +3448,7 @@
     ghiLichSu(); ds.forEach(function (o) { o.an = undefined; }); daSua = true; giaTri = H.tinh(trang().hinh); canVe(); thongBao('Đã hiện lại ' + ds.length + ' đối tượng');
   }
   // khung đề đã khoá (và hình TikZ thuộc khung đó): không sửa, kéo, đổi cỡ, xoá
-  function khoaDe(o) { if (!o) return false; if (o.loai === 'deBai' || o.loai === 'anh') return !!o.coDinh; var d = o.thuocDe && timTheoId(o.thuocDe); return !!(d && d.coDinh); }
+  function khoaDe(o) { if (!o) return false; if (o.loai === 'anh' && o.thuocDe) { var dA = timTheoId(o.thuocDe); if (dA && dA.loai === 'deBai') return !!(o.coDinh || dA.coDinh); } if (o.loai === 'deBai' || o.loai === 'anh') return !!o.coDinh; var d = o.thuocDe && timTheoId(o.thuocDe); return !!(d && d.coDinh); }
   function doiKhoaDe(ds, khoa) {
     if (!ds.length) return; ghiLichSu(); ds.forEach(function (o) { o.coDinh = khoa ? true : undefined; }); daSua = true;
     var laAnh = ds.every(function (o) { return o.loai === 'anh'; }), ten = laAnh ? 'ảnh' : 'khung';
@@ -3835,6 +3836,55 @@
     if (o.coDinh) return thongBao('Khung đã khoá · mở khoá trước khi sửa');
     suaDeBai = o; LENH.nhapTikz('de'); $('#tikz-ma').value = o.ma || ''; $('#tikz-loi').innerHTML = '';
   }
+  // ----- Hình TikZ thực tế (cây, nhà, người, đồi núi…): bộ dựng hình của GeoInk không vẽ được → nhờ LaTeX trên máy dựng thành ảnh -----
+  var DAU_HIEU_THUC_TE = /\\shade|shading\s*=|ball color|(left|right|top|bottom|inner|outer|middle) color\s*=|\\pattern|pattern\s*=|decorat|\.\.\s*controls|\\clip|(fill |draw )?opacity\s*=|to\s*\[[^\]]*(out|in|bend)\s*=|bend (left|right)|plot\s*\[[^\]]*smooth|cylinder|\\pic\s*\{(?!\s*(right )?angle)|\\includegraphics|rounded corners/;
+  function laTikzThucTe(tz) {
+    if (DAU_HIEU_THUC_TE.test(tz)) return true;
+    try { var n = 0, kq = GI.tikz.nhap(tz, { taoId: function () { return 'kt' + (n++); }, viTri: { x: 0, y: 0 } }); return !kq.hinh.length || kq.canhBao.length > 0; } catch (e) { return true; }
+  }
+  // phần đầu của tệp .tex (thư viện, màu, lệnh tự định nghĩa) để LaTeX dựng hình đúng như tệp gốc
+  function phanDauTep(ma) {
+    var i = ma.indexOf('\\begin{document}'); if (i < 0) return '';
+    var BO = /\{(inputenc|fontenc|vietnam|babel|geometry|hyperref|fancyhdr|ex_test|enumitem|titlesec|tikz|amsmath|amssymb|graphicx|xcolor)\}/;
+    return ma.slice(0, i).split('\n').filter(function (d) { return /^\s*\\(usetikzlibrary|tikzset|definecolor|newcommand|renewcommand|def|pgfplotsset|usepgfplotslibrary|tdplotsetmaincoords|usepackage)/.test(d) && !(/\\usepackage/.test(d) && BO.test(d)); }).join('\n');
+  }
+  function pdfSangAnh(b64) {   // trang 1 của PDF → ảnh PNG nét (gấp 3 lần), kèm kích thước theo pt
+    var mang = b64SangMang(b64);
+    return window.pdfjsLib.getDocument({ data: mang, isEvalSupported: false, standardFontDataUrl: 'thu-vien/standard_fonts/' }).promise.then(function (doc) { return doc.getPage(1); }).then(function (tr) {
+      var vp1 = tr.getViewport({ scale: 1 }), vp = tr.getViewport({ scale: 3 }), cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+      return tr.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise.then(function () {
+        // cắt bỏ phần giấy trắng quanh hình (khi LaTeX dựng trên cả trang giấy)
+        var x = cv.getContext('2d'), d = x.getImageData(0, 0, cv.width, cv.height).data, W = cv.width, Hc = cv.height, x0 = W, y0 = Hc, x1 = -1, y1 = -1;
+        for (var yy = 0; yy < Hc; yy += 1) for (var xx = 0; xx < W; xx += 1) { var j = (yy * W + xx) * 4; if (d[j + 3] > 10 && (d[j] < 245 || d[j + 1] < 245 || d[j + 2] < 245)) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (yy < y0) y0 = yy; if (yy > y1) y1 = yy; } }
+        if (x1 < 0) return { duLieu: cv.toDataURL('image/png'), w: vp1.width, h: vp1.height };
+        var le = 6; x0 = Math.max(0, x0 - le); y0 = Math.max(0, y0 - le); x1 = Math.min(W - 1, x1 + le); y1 = Math.min(Hc - 1, y1 + le);
+        var c2 = document.createElement('canvas'); c2.width = x1 - x0 + 1; c2.height = y1 - y0 + 1; c2.getContext('2d').drawImage(cv, -x0, -y0);
+        return { duLieu: c2.toDataURL('image/png'), w: c2.width / 3, h: c2.height / 3 };
+      });
+    });
+  }
+  // dựng lần lượt các hình thực tế của đề; trả { maTikz: { duLieu, w, h } }
+  function dungHinhThucTe(dsTz, dauTep) {
+    var kq = {}, can = dsTz.filter(function (t, i) { return dsTz.indexOf(t) === i && laTikzThucTe(t); });
+    if (!can.length) return Promise.resolve(kq);
+    if (!(MT && MT.tikzAnh) || !window.pdfjsLib) { thongBao('Có ' + can.length + ' hình thực tế · hình thực tế chỉ dựng được ở bản GeoInk cho máy tính có cài LaTeX'); return Promise.resolve(kq); }
+    var loi = 0, khongLatex = false;
+    return can.reduce(function (p, tz, i) {
+      return p.then(function () {
+        if (khongLatex) return;
+        thongBao('Đang dựng hình thực tế ' + (i + 1) + '/' + can.length + ' bằng LaTeX…');
+        return MT.tikzAnh({ ma: tz, dauTep: dauTep }).then(function (r) {
+          if (r && r.khongCoLatex) { khongLatex = true; return; }
+          if (!r || !r.pdf) { loi++; if (r && r.loi) console.warn('Hình thực tế lỗi:', r.loi, r.log); return; }
+          return pdfSangAnh(r.pdf).then(function (a) { kq[tz] = a; }, function () { loi++; });
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      if (khongLatex) thongBao('Có ' + can.length + ' hình thực tế nhưng máy chưa cài LaTeX (MiKTeX hoặc TeX Live) · cài vào rồi nhập lại để GeoInk dựng đúng hình');
+      else if (loi) thongBao(loi + ' hình thực tế LaTeX không dựng được · mở thư mục hình (menu ☰) để thêm thư viện vào phan-dau.tex');
+      return kq;
+    });
+  }
   function nhapDeBai(ma, cu) {
     var ds; try { ds = GI.deBai.phanTich(ma); } catch (e) { return { loi: 'Không đọc được mã: ' + escHtml(e.message || String(e)) }; }
     if (!ds.length) return { loi: 'Không tìm thấy môi trường đề (ex, bt, vd, hoatdong, luyentap, vandung, tomtat, dn, luuy, nx, emcobiet, nhom).' };
@@ -3845,12 +3895,21 @@
     var dem = {}; trang().hinh.forEach(function (o) { if (o.loai === 'deBai' && o.nhanDe && o !== cu) dem[o.nhanDe] = Math.max(dem[o.nhanDe] || 0, o.so || 0); });
     ds.forEach(function (d) { if (d.khongSo) { d.so = undefined; return; } d.so = cu && ds.length === 1 && cu.nhanDe === d.nhanDe ? cu.so : (dem[d.nhanDe] = (dem[d.nhanDe] || 0) + 1); });   // tóm tắt, định nghĩa, lưu ý, tiêu đề…: không đánh số
     thongBao('Đang đọc đề…');
-    GI.deBai.chuanBi(ds.map(function (d) { return d.doan; }).concat(ds.map(function (d) { return d.loiGiai; }))).then(function () {
+    var anhTT = {}, dsTz = []; ds.forEach(function (d) { dsTz = dsTz.concat(d.tikz || []); });
+    Promise.all([GI.deBai.chuanBi(ds.map(function (d) { return d.doan; }).concat(ds.map(function (d) { return d.loiGiai; }))),
+      dungHinhThucTe(dsTz, phanDauTep(ma)).then(function (k) { anhTT = k; })]).then(function () {
       ghiLichSu();
       var cx = document.createElement('canvas').getContext('2d'), soHinh = 0, caoCu = cu ? GI.deBai.danTrang(cx, cu).cao : 0, moi = [];
       if (cu) trang().hinh = trang().hinh.filter(function (o) { return o !== cu && o.thuocDe !== cu.id; });
       // dựng một hình TikZ ở gốc toạ độ, trả về các đối tượng và khung bao (điểm, đường tròn, thêm lề cho tên)
       function dungHinh(tz, wMax, hMax, id, iTz) {
+        var aTT = anhTT[tz];
+        if (aTT) {   // hình thực tế đã dựng bằng LaTeX: chèn như ảnh (1 cm = 40 điểm ảnh, như hình TikZ thường)
+          var k = 40 / 28.4528, w = aTT.w * k, h = aTT.h * k, thu = Math.min(1, wMax * 1.1 / w, hMax * 1.4 / h); w *= thu; h *= thu;
+          var tn = 'anh' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); taiNguyen[tn] = { ten: 'Hình TikZ thực tế', duLieu: aTT.duLieu, loai: 'anh' };
+          var oA = { id: idMoi('a'), loai: 'anh', x: 0, y: 0, w: w, h: h, tn: tn, thuocDe: id, tzDe: iTz, lop: 1, tzThucTe: true };
+          trang().hinh.push(oA); return { hinh: [oA], b: { x0: 0, y0: 0, x1: w, y1: h }, w: w, h: h };
+        }
         var oBD = bieuDoTuTikz(tz, Math.round(wMax * 1.5));   // biểu đồ: dùng chức năng Biểu đồ, đặt vào ô giữ chỗ như một hình
         if (oBD) { oBD.h = Math.min(oBD.h, Math.round(hMax * 1.3)); oBD.thuocDe = id; oBD.tzDe = iTz; trang().hinh.push(oBD); return { hinh: [oBD], b: { x0: 0, y0: 0, x1: oBD.w, y1: oBD.h }, w: oBD.w, h: oBD.h }; }
         var kq; try { kq = GI.tikz.nhap(tz, { taoId: idMoi, viTri: { x: 0, y: 0 }, khung: { w: wMax / 0.72, h: hMax / 0.68 } }); } catch (e) { return null; }
@@ -3886,7 +3945,7 @@
           (Array.isArray(vt.tz) ? vt.tz : [vt.tz]).forEach(function (i) {
             var r = dung[i]; if (!r) return;
             var dx = o.x + vt.x + (vt.w - r.w) / 2 - r.b.x0, dy = yy - r.b.y0;
-            r.hinh.forEach(function (h) { if (h.loai === 'diem' || h.loai === 'bieuDo') { h.x += dx; h.y += dy; } if (laLG[i]) { h.trongLG = true; h.an = true; } });
+            r.hinh.forEach(function (h) { if (h.loai === 'diem' || h.loai === 'bieuDo' || h.loai === 'anh') { h.x += dx; h.y += dy; } if (laLG[i]) { h.trongLG = true; h.an = true; } });
             yy += r.h + 16;
           });
         });
@@ -3944,7 +4003,7 @@
         if (!cu) { o.vtHinh[k] = moi; return; }
         var dx = moi.x - cu.x, dy = moi.y - cu.y; if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return;
         var ds = [].concat(vt.tz);
-        t.hinh.forEach(function (h) { if (h.thuocDe === o.id && (h.loai === 'diem' || h.loai === 'bieuDo') && ds.indexOf(h.tzDe) >= 0) { h.x += dx; h.y += dy; } });
+        t.hinh.forEach(function (h) { if (h.thuocDe === o.id && (h.loai === 'diem' || h.loai === 'bieuDo' || h.loai === 'anh') && ds.indexOf(h.tzDe) >= 0) { h.x += dx; h.y += dy; } });
         o.vtHinh[k] = moi;
       });
     });
