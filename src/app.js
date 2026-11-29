@@ -3848,18 +3848,18 @@
     var BO = /\{(inputenc|fontenc|vietnam|babel|geometry|hyperref|fancyhdr|ex_test|enumitem|titlesec|tikz|amsmath|amssymb|graphicx|xcolor)\}/;
     return ma.slice(0, i).split('\n').filter(function (d) { return /^\s*\\(usetikzlibrary|tikzset|definecolor|newcommand|renewcommand|def|pgfplotsset|usepgfplotslibrary|tdplotsetmaincoords|usepackage)/.test(d) && !(/\\usepackage/.test(d) && BO.test(d)); }).join('\n');
   }
-  function pdfSangAnh(b64) {   // trang 1 của PDF → ảnh PNG nét (gấp 3 lần), kèm kích thước theo pt
+  function pdfSangAnh(b64) {   // trang 1 của PDF → ảnh PNG nét (gấp 6 lần, phóng to trên bảng vẫn rõ), kèm kích thước theo pt
     var mang = b64SangMang(b64);
     return window.pdfjsLib.getDocument({ data: mang, isEvalSupported: false, standardFontDataUrl: 'thu-vien/standard_fonts/' }).promise.then(function (doc) { return doc.getPage(1); }).then(function (tr) {
-      var vp1 = tr.getViewport({ scale: 1 }), vp = tr.getViewport({ scale: 3 }), cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+      var vp1 = tr.getViewport({ scale: 1 }), vp = tr.getViewport({ scale: 6 }), cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
       return tr.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise.then(function () {
         // cắt bỏ phần giấy trắng quanh hình (khi LaTeX dựng trên cả trang giấy)
         var x = cv.getContext('2d'), d = x.getImageData(0, 0, cv.width, cv.height).data, W = cv.width, Hc = cv.height, x0 = W, y0 = Hc, x1 = -1, y1 = -1;
         for (var yy = 0; yy < Hc; yy += 1) for (var xx = 0; xx < W; xx += 1) { var j = (yy * W + xx) * 4; if (d[j + 3] > 10 && (d[j] < 245 || d[j + 1] < 245 || d[j + 2] < 245)) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (yy < y0) y0 = yy; if (yy > y1) y1 = yy; } }
         if (x1 < 0) return { duLieu: cv.toDataURL('image/png'), w: vp1.width, h: vp1.height };
-        var le = 6; x0 = Math.max(0, x0 - le); y0 = Math.max(0, y0 - le); x1 = Math.min(W - 1, x1 + le); y1 = Math.min(Hc - 1, y1 + le);
+        var le = 12; x0 = Math.max(0, x0 - le); y0 = Math.max(0, y0 - le); x1 = Math.min(W - 1, x1 + le); y1 = Math.min(Hc - 1, y1 + le);
         var c2 = document.createElement('canvas'); c2.width = x1 - x0 + 1; c2.height = y1 - y0 + 1; c2.getContext('2d').drawImage(cv, -x0, -y0);
-        return { duLieu: c2.toDataURL('image/png'), w: c2.width / 3, h: c2.height / 3 };
+        return { duLieu: c2.toDataURL('image/png'), w: c2.width / 6, h: c2.height / 6 };
       });
     });
   }
@@ -3905,7 +3905,7 @@
       function dungHinh(tz, wMax, hMax, id, iTz) {
         var aTT = anhTT[tz];
         if (aTT) {   // hình thực tế đã dựng bằng LaTeX: chèn như ảnh (1 cm = 40 điểm ảnh, như hình TikZ thường)
-          var k = 40 / 28.4528, w = aTT.w * k, h = aTT.h * k, thu = Math.min(1, wMax * 1.1 / w, hMax * 1.4 / h); w *= thu; h *= thu;
+          var k = 40 / 28.4528, w = aTT.w * k, h = aTT.h * k, thu = Math.min(4, wMax / w, hMax / h); w *= thu; h *= thu;   // phóng / thu cho vừa chỗ dành cho hình, như hình TikZ thường
           var tn = 'anh' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); taiNguyen[tn] = { ten: 'Hình TikZ thực tế', duLieu: aTT.duLieu, loai: 'anh' };
           var oA = { id: idMoi('a'), loai: 'anh', x: 0, y: 0, w: w, h: h, tn: tn, thuocDe: id, tzDe: iTz, lop: 1, tzThucTe: true };
           trang().hinh.push(oA); return { hinh: [oA], b: { x0: 0, y0: 0, x1: w, y1: h }, w: w, h: h };
