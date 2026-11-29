@@ -6,7 +6,12 @@
 //     runs: [{ t, b, i, u, mau } | { m: latex }]
 window.GI = window.GI || {};
 GI.deBai = (function () {
-  var TEN = { ex: 'Câu', bt: 'Bài', vd: 'Ví dụ' }, MAU_NHAN = '#1D4ED8';
+  var TEN = { ex: 'Câu', bt: 'Bài', vd: 'Ví dụ', hoatdong: 'Hoạt động', luyentap: 'Luyện tập', vandung: 'Vận dụng', tomtat: 'Tóm tắt', dn: 'Định nghĩa',
+    luuy: 'Lưu ý', nx: 'Nhận xét', emcobiet: 'Em có biết?', nhom: '' }, MAU_NHAN = '#1D4ED8';
+  // các khung theo sách: có đánh số không, tông màu
+  var LOAI = { hoatdong: { so: true, tong: 'hd' }, luyentap: { so: true, tong: 'lt' }, vandung: { so: true, tong: 'vdg' }, tomtat: { tong: 'tt' }, dn: { tong: 'dn' },
+    luuy: { tong: 'ly' }, nx: { tong: 'nx' }, emcobiet: { tong: 'ecb' }, nhom: { tong: 'nhom' } };
+  var MOI_TRUONG = ['ex', 'bt', 'vd'].concat(Object.keys(LOAI));
 
   /* ================== ĐỌC MÃ ================== */
   function khop(s, i) {   // s[i] là { hoặc [ → vị trí dấu đóng tương ứng
@@ -42,12 +47,51 @@ GI.deBai = (function () {
   function phanTich(ma) {
     // một dấu \ đứng cuối dòng (thường do chép mất một dấu của \\) coi như xuống dòng / hết hàng bảng
     ma = boChuThich(String(ma || '')).replace(/(^|[^\\])\\[ \t]*\r?\n/g, '$1\\\\\n');
+    // \fbox{$công thức$} → công thức đóng khung; \fbox{chữ lẫn công thức} → bỏ khung, giữ nội dung
+    for (var iF = ma.indexOf('\\fbox'); iF >= 0; iF = ma.indexOf('\\fbox', iF + 1)) {
+      var rF = docDoi(ma, iF + 5, 1); if (!rF.doi.length) continue;
+      var nd = rF.doi[0], mF = /^\s*\$([^$]+)\$\s*$/.exec(nd);
+      ma = ma.slice(0, iF) + (mF ? '$\\boxed{' + mF[1] + '}$' : nd) + ma.slice(rF.het);
+    }
     var ds = [];
-    ['ex', 'bt', 'vd'].forEach(function (ten) {
-      timMoiTruong(ma, ten).forEach(function (k) { ds.push({ vt: k.dau, kieu: ten, trong: k.trong, ma: ma.slice(k.dau, k.cuoi) }); });
+    MOI_TRUONG.forEach(function (ten) {
+      timMoiTruong(ma, ten).forEach(function (k) { ds.push({ vt: k.dau, het: k.cuoi, kieu: ten, trong: k.trong, ma: ma.slice(k.dau, k.cuoi) }); });
     });
+    // bỏ khối nằm lọt trong khối khác (vd. nhận xét đặt trong tóm tắt): khối ngoài đã gồm cả nó
     ds.sort(function (a, b) { return a.vt - b.vt; });
-    return ds.map(function (d) { var r = mot(d.kieu, d.trong.replace(/^\s*\[[^\]]*\]/, '')); r.ma = d.ma; return r; });
+    ds = ds.filter(function (d, i) { return !ds.some(function (e, j) { return j !== i && e.vt < d.vt && e.het >= d.het; }); });
+    // tiêu đề mục: \section, \subsection, \baitap (nằm ngoài các khung)
+    var reTD = /\\(section|subsection|subsubsection)\*?(?![A-Za-z])|\\baitap(?![A-Za-z])/g, m;
+    while ((m = reTD.exec(ma))) {
+      if (ds.some(function (d) { return m.index > d.vt && m.index < d.het; })) continue;
+      var cap = m[1] === 'section' ? 1 : m[1] === 'subsection' ? 2 : 3, tieuDe = 'Bài tập', het = m.index + m[0].length;
+      if (m[1]) { var r = docDoi(ma, het, 1); tieuDe = r.doi[0] || ''; het = r.het; }
+      ds.push({ vt: m.index, het: het, kieu: 'tieuDe', cap: cap, tieuDe: tieuDe, ma: ma.slice(m.index, het) });
+    }
+    ds.sort(function (a, b) { return a.vt - b.vt; });
+    // đoạn văn nằm ngoài khung: ngay sau khung "nhóm" (Tình huống mở đầu, Thảo luận…) thì là nội dung của nhóm; còn lại thành đoạn văn riêng
+    var kq = [], cu = 0;
+    function vanTu(a, b) { return ma.slice(a, b).replace(/\\(documentclass|usepackage|begin\{document\}|end\{document\}|maketitle)[^\n]*/g, '').trim(); }
+    ds.forEach(function (d, i) {
+      var van = vanTu(cu, d.vt);
+      if (van) { var tr = kq[kq.length - 1]; if (tr && tr.kieu === 'nhom' && !tr.coVan) { tr.trong += '\n' + van; tr.ma += '\n' + van; tr.coVan = true; } else kq.push({ kieu: 'van', trong: van, ma: van }); }
+      kq.push(d); cu = d.het;
+    });
+    var cuoi = vanTu(cu, ma.length);
+    if (cuoi && kq.length) { var tr2 = kq[kq.length - 1]; if (tr2.kieu === 'nhom' && !tr2.coVan) { tr2.trong += '\n' + cuoi; tr2.ma += '\n' + cuoi; } else kq.push({ kieu: 'van', trong: cuoi, ma: cuoi }); }
+    if (!kq.some(function (d) { return MOI_TRUONG.indexOf(d.kieu) >= 0; })) return [];
+    return kq.map(function (d) {
+      if (d.kieu === 'tieuDe') return { kieu: 'tieuDe', cap: d.cap, nhanDe: d.tieuDe, khongSo: true, doan: [], loiGiai: null, tikz: [], ma: d.ma };
+      var mt = /^\s*\[([^\]]*)\]/.exec(d.trong), ten = mt ? mt[1].trim().replace(/---/g, '—').replace(/--/g, '–') : '';
+      var r = mot(d.kieu === 'van' ? 'bt' : d.kieu, d.trong.replace(/^\s*\[[^\]]*\]/, '')); r.ma = d.ma;
+      if (d.kieu === 'van') { r.kieu = 'van'; r.nhanDe = ''; r.loaiCau = ''; r.khongSo = true; r.tong = 'nhom'; }
+      else if (LOAI[d.kieu]) {
+        var L = LOAI[d.kieu]; r.kieu = d.kieu; r.tong = L.tong; r.khongSo = !L.so;
+        r.nhanDe = d.kieu === 'nhom' ? (ten || 'Thảo luận') : TEN[d.kieu];
+        r.loaiCau = d.kieu === 'nhom' ? '' : ten;
+      } else if (d.kieu === 'vd' && ten) r.loaiCau = ten;
+      return r;
+    });
   }
   function mot(kieu, s) {
     var ctx = { tikz: [] }, loiGiai = null, chon = null, tf = false, dapAn = [], traLoi = null;
@@ -327,9 +371,18 @@ GI.deBai = (function () {
   var TONG = {
     tn: { vien: '#A3341F', nenDau: '#FBEAE4', chuDau: '#6B1D10', nhan: '#A3341F', nenHang: '#F8F2F0', the: '#F0C4B8' },   // trắc nghiệm: đỏ nâu
     tl: { vien: '#2451C7', nenDau: '#E3EBFF', chuDau: '#1A3A8F', nhan: '#2451C7', nenHang: '#F1F4FB', the: '#BFD0F7' },   // tự luận: xanh của GeoInk
+    hd: { vien: '#4F46E5', nenDau: '#EEF2FF', chuDau: '#312E81', nhan: '#4F46E5', nenHang: '#F5F5FF', the: '#C7D2FE' },   // hoạt động: chàm
+    lt: { vien: '#0F766E', nenDau: '#E6F7F4', chuDau: '#115E59', nhan: '#0F766E', nenHang: '#F0FAF8', the: '#99E0D3' },   // luyện tập: xanh ngọc
+    vdg: { vien: '#C2410C', nenDau: '#FFEDD5', chuDau: '#7C2D12', nhan: '#C2410C', nenHang: '#FFF7ED', the: '#FDBA74' },   // vận dụng: cam
+    tt: { vien: '#15803D', nenDau: '#DCFCE7', chuDau: '#14532D', nhan: '#15803D', nenHang: '#F0FDF4', the: '#86EFAC' },   // tóm tắt, công thức: xanh lá
+    dn: { vien: '#7E22CE', nenDau: '#F3E8FF', chuDau: '#581C87', nhan: '#7E22CE', nenHang: '#FAF5FF', the: '#D8B4FE' },   // định nghĩa: tím
+    ly: { vien: '#B45309', nenDau: '#FEF3C7', chuDau: '#78350F', nhan: '#B45309', nenHang: '#FFFBEB', the: '#FCD34D' },   // lưu ý: vàng hổ phách
+    nx: { vien: '#0369A1', nenDau: '#E0F2FE', chuDau: '#0C4A6E', nhan: '#0369A1', nenHang: '#F0F9FF', the: '#7DD3FC' },   // nhận xét: xanh da trời
+    ecb: { vien: '#BE185D', nenDau: '#FCE7F3', chuDau: '#831843', nhan: '#BE185D', nenHang: '#FDF2F8', the: '#F9A8D4' },  // em có biết: hồng
+    nhom: { vien: '#475569', nenDau: '#F1F5F9', chuDau: '#1E293B', nhan: '#475569', nenHang: '#F8FAFC', the: '#CBD5E1' }, // nhóm (tình huống, thảo luận), đoạn văn: xám
   };
   var MAU_CHU = '#1F2937', MAU_LG = '#15803D', MAU_DUNG = '#16A34A', MAU_SAI = '#DC2626';
-  function tongCua(o) { return TONG[o.dang === 'tn' ? 'tn' : 'tl']; }
+  function tongCua(o) { return (o.tong && TONG[o.tong]) || TONG[o.dang === 'tn' ? 'tn' : 'tl']; }
   function danTrang(c, o, khiXong) {
     var khoa = [o.rong, o.co, !!o.moLG, o.dang].join('|');
     if (o._L && o._Lk === khoa) return o._L;
@@ -443,6 +496,22 @@ GI.deBai = (function () {
       void yDau; return y + co * 0.35;
     }
     var P = co * 0.8, HB = co * 1.85, rong = o.rong || 900, y;
+    if (o.kieu === 'tieuDe') {   // tiêu đề mục: chữ đậm lớn, gạch chân, không khung
+      var heSo = o.cap === 1 ? 1.45 : o.cap === 2 ? 1.2 : 1.12, coT = co * heSo, mauT = o.cap === 1 ? '#1E3A8A' : o.cap === 2 ? '#1D4ED8' : '#B91C1C';
+      var runsT = dongRuns(o.nhanDe || '').map(function (r) { if (r.t != null) { r.b = true; r.mau = mauT; } return r; });
+      var hT = chiaHang(c, runsT, rong, coT, ff, khiXong); if (hT.chua) chua = true;
+      var yT = 0; hT.forEach(function (h) { yT += h.cao; muc.push({ k: 'hang', h: h, x: 0, y: yT }); yT += h.sau + cach; });
+      muc.push({ k: 'ke', x1: 0, y1: yT + co * 0.1, x2: o.cap === 1 ? rong : Math.min(rong, rong * 0.5), y2: yT + co * 0.1, mau: mauT });
+      var LT = { muc: muc, nen: nen, hinh: hinh, cao: yT + co * 0.5, rong: rong, co: coT, ff: ff, HB: 0, T: T, vungLG: null };
+      if (!chua) { o._L = LT; o._Lk = khoa; }
+      return LT;
+    }
+    if (o.kieu === 'van') {   // đoạn văn nằm ngoài khung: không viền, không dải tiêu đề
+      y = xep(o.doan, 0, rong, co * 0.2);
+      var LV = { muc: muc, nen: nen, hinh: hinh, cao: y + co * 0.2, rong: rong, co: co, ff: ff, HB: 0, T: T, vungLG: null };
+      if (!chua) { o._L = LV; o._Lk = khoa; }
+      return LV;
+    }
     nen.push({ k: 'the', x: 0, y: 0, w: rong, r: co * 0.6 });
     muc.push({ k: 'dau', t: (o.nhanDe || TEN[o.kieu] || 'Câu') + (o.so ? ' ' + o.so : ''), x: P, y: HB / 2, mau: T.chuDau });
     if (o.loaiCau) muc.push({ k: 'theLoai', t: o.loaiCau, x: rong - P, y: HB / 2, mau: T.chuDau, nen: T.the });
@@ -554,6 +623,6 @@ GI.deBai = (function () {
     });
   }
   function dauDe(kieu, so) { return [{ t: TEN[kieu] + ' ' + so + '. ', b: true, mau: MAU_NHAN }]; }
-  function coMa(s) { return /\\begin\{(ex|bt|vd)\}/.test(String(s || '')); }
+  function coMa(s) { return new RegExp('\\\\begin\\{(' + MOI_TRUONG.join('|') + ')\\}').test(String(s || '')); }
   return { phanTich: phanTich, chuanTex: chuanTex, ve: ve, veNen: veNen, danTrang: danTrang, chuanBi: chuanBi, dauDe: dauDe, ganDau: ganDau, cacHinh: cacHinh, coMa: coMa, TEN: TEN };
 })();

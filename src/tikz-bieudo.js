@@ -123,6 +123,8 @@ GI.tikzBieuDo = (function () {
 
   // ----- biểu đồ đoạn thẳng (một hoặc nhiều đường gấp khúc) vẽ bằng -- hoặc plot coordinates -----
   function duong(r) {
+    // hình có đường tròn / cung tròn lớn (bia, quạt giấy, hình vành khuyên…) không phải biểu đồ đường (chấm tròn nhỏ ở các điểm thì vẫn được)
+    if ((r.tron || []).some(function (c) { return c.r > 0.25; }) || (r.cung || []).some(function (c) { return c.r > 0.25; })) return null;
     var gap = (r.gap || []).filter(function (g) { return g.lien && g.pts.length >= 2; });
     var ngang = function (g) { return g.pts.every(function (P) { return Math.abs(P.y - g.pts[0].y) < 1e-6; }); };
     var doc = function (g) { return g.pts.every(function (P) { return Math.abs(P.x - g.pts[0].x) < 1e-6; }); };
@@ -213,6 +215,9 @@ GI.tikzBieuDo = (function () {
       goc.sort(function (a, b) { return a - b; });
       goc.forEach(function (g, i) { var h = i + 1 < goc.length ? goc[i + 1] : goc[0] + 360; lat.push({ a: g, b: h }); });
       tam = trn;
+      // đường tròn có vài bán kính rất hay gặp trong hình học (cung, hình quạt, góc ở tâm): chỉ coi là biểu đồ khi phần nào cũng ghi phần trăm
+      var soPT = dsNhan(r).filter(function (n) { return /%/.test(String(n.chu || '')); }).length;
+      if (soPT < lat.length) return null;
     }
     if (lat.length < 2 || lat.length > 12) return null;
     // thứ tự như đọc đề: bắt đầu từ phía trên (90°), đi theo chiều kim đồng hồ

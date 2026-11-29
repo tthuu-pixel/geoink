@@ -3837,13 +3837,13 @@
   }
   function nhapDeBai(ma, cu) {
     var ds; try { ds = GI.deBai.phanTich(ma); } catch (e) { return { loi: 'Không đọc được mã: ' + escHtml(e.message || String(e)) }; }
-    if (!ds.length) return { loi: 'Không tìm thấy môi trường ex, bt hay vd.' };
+    if (!ds.length) return { loi: 'Không tìm thấy môi trường đề (ex, bt, vd, hoatdong, luyentap, vandung, tomtat, dn, luuy, nx, emcobiet, nhom).' };
     var g0 = veTG(0, 0), g1 = veTG(W, Hh), rongNhin = g1.x - g0.x, a4 = thietLap().kieu === 'trang' && !trang().pdf;
     // trang A4: khung vừa bề rộng tờ giấy; trang vô cực: theo bề rộng màn hình
     var co = cu ? cu.co : a4 ? 24 : 26, rong = cu ? cu.rong : a4 ? RONG_TO - 72 : Math.round(Math.min(1050, Math.max(620, rongNhin * 0.86)));
     var x0 = cu ? cu.x : a4 ? TO_X0 + 36 : g0.x + Math.max(30 / V.s, (rongNhin - rong) / 2), y = cu ? cu.y : a4 ? Math.max(TO_Y0 + 40, g0.y + 30 / V.s) : g0.y + 30 / V.s, dot = cu ? cu.dot : 'd' + Date.now().toString(36);
     var dem = {}; trang().hinh.forEach(function (o) { if (o.loai === 'deBai' && o.nhanDe && o !== cu) dem[o.nhanDe] = Math.max(dem[o.nhanDe] || 0, o.so || 0); });
-    ds.forEach(function (d) { d.so = cu && ds.length === 1 && cu.nhanDe === d.nhanDe ? cu.so : (dem[d.nhanDe] = (dem[d.nhanDe] || 0) + 1); });
+    ds.forEach(function (d) { if (d.khongSo) { d.so = undefined; return; } d.so = cu && ds.length === 1 && cu.nhanDe === d.nhanDe ? cu.so : (dem[d.nhanDe] = (dem[d.nhanDe] || 0) + 1); });   // tóm tắt, định nghĩa, lưu ý, tiêu đề…: không đánh số
     thongBao('Đang đọc đề…');
     GI.deBai.chuanBi(ds.map(function (d) { return d.doan; }).concat(ds.map(function (d) { return d.loiGiai; }))).then(function () {
       ghiLichSu();
@@ -3865,7 +3865,7 @@
         return { hinh: kq.hinh, b: b, w: b.x1 - b.x0, h: b.y1 - b.y0 };
       }
       ds.forEach(function (d) {
-        var o = { id: idMoi('d'), loai: 'deBai', kieu: d.kieu, dang: d.dang, nhanDe: d.nhanDe, loaiCau: d.loaiCau, so: d.so, dot: dot, x: x0, y: y, rong: rong, co: co, ma: d.ma, doan: d.doan, loiGiai: d.loiGiai || undefined };
+        var o = { id: idMoi('d'), loai: 'deBai', kieu: d.kieu, dang: d.dang, tong: d.tong, cap: d.cap, nhanDe: d.nhanDe, loaiCau: d.loaiCau, so: d.so, dot: dot, x: x0, y: y, rong: rong, co: co, ma: d.ma, doan: d.doan, loiGiai: d.loiGiai || undefined };
         o.coDinh = cu ? (cu.coDinh || undefined) : true;   // đề mới nhập từ TeX: khoá sẵn (bấm ổ khoá để mở khi cần chỉnh); sửa đề thì giữ như cũ
         trang().hinh.push(o);
         // dựng các hình, ghi kích thước vào khối rồi dàn trang (lời giải mở) để đặt hình đúng chỗ
@@ -3898,8 +3898,9 @@
       if (cu && moi.length) xepLaiDot(moi[moi.length - 1]);   // sửa một khung: các khung bên dưới cùng đợt xếp lại theo chiều cao mới
       giaTri = H.tinh(trang().hinh); daSua = true; capNhatTieuDe();
       chonCongCu('chon'); nhom = []; capNhatChon(false); canVe(); lamMoiToA4();
-      var soCau = ds.filter(function (d) { return d.nhanDe === 'Câu'; }).length, soBai = ds.length - soCau, soLG = ds.filter(function (d) { return d.loiGiai; }).length;
-      thongBao('Đã đưa lên bảng ' + [soCau ? soCau + ' câu trắc nghiệm' : '', soBai ? soBai + ' bài tự luận' : ''].filter(Boolean).join(', ') + (soHinh ? ' · ' + soHinh + ' hình TikZ' : '') + (soLG ? ' · bấm đúp vào dải “Lời giải” để xem' : '') + (cu ? '' : ' · khung đã khoá, bấm ổ khoá để mở khi cần chỉnh'));
+      var soCau = ds.filter(function (d) { return d.nhanDe === 'Câu'; }).length, soBai = ds.filter(function (d) { return d.nhanDe === 'Bài'; }).length, soLG = ds.filter(function (d) { return d.loiGiai; }).length;
+      var soKhac = ds.filter(function (d) { return d.nhanDe !== 'Câu' && d.nhanDe !== 'Bài' && d.kieu !== 'tieuDe' && d.kieu !== 'van'; }).length, soTD = ds.filter(function (d) { return d.kieu === 'tieuDe'; }).length;
+      thongBao('Đã đưa lên bảng ' + [soCau ? soCau + ' câu trắc nghiệm' : '', soBai ? soBai + ' bài tự luận' : '', soKhac ? soKhac + ' khung ví dụ, công thức, hoạt động…' : '', soTD ? soTD + ' tiêu đề' : ''].filter(Boolean).join(', ') + (soHinh ? ' · ' + soHinh + ' hình TikZ' : '') + (soLG ? ' · bấm đúp vào dải “Lời giải” để xem' : '') + (cu ? '' : ' · khung đã khoá, bấm ổ khoá để mở khi cần chỉnh'));
     });
     return {};
   }
