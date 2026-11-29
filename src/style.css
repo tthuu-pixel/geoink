@@ -964,3 +964,19 @@ html.android .tc-ranh b { border-radius: 8px; }
 #thanh-nhanh { left: 0; top: 0; right: 0; max-width: none; height: 42px; box-sizing: border-box; padding: 0 12px; border: 0; border-bottom: 1px solid #E2E8F0; border-radius: 0;
   background: #FCFCFD; box-shadow: 0 2px 6px rgba(15, 23, 42, .06); scrollbar-width: thin; }
 #thanh-nhanh:not(.an) ~ #goi-y { top: 54px; }
+
+/* Thư viện: chọn nhiều sổ để xoá */
+.tv-nut-chon { margin-left: 14px; height: 32px; padding: 0 14px; border: 1px solid #D1D5DB; border-radius: 9px; background: #fff; font: 600 14px var(--phong); color: #374151; cursor: pointer; vertical-align: middle; }
+.tv-nut-chon:hover { background: #F3F4F6; }
+.tv-chon-thanh { display: inline-flex; align-items: center; gap: 8px; margin-left: 14px; vertical-align: middle; font-size: 14px; }
+.tv-chon-thanh b { font: 700 14px var(--phong); color: #1D4ED8; margin-right: 4px; }
+.tv-chon-thanh button { height: 32px; padding: 0 14px; border: 1px solid #D1D5DB; border-radius: 9px; background: #fff; font: 600 14px var(--phong); color: #374151; cursor: pointer; }
+.tv-chon-thanh button:hover:not(:disabled) { background: #F3F4F6; }
+.tv-chon-thanh button.do { background: #DC2626; border-color: #DC2626; color: #fff; }
+.tv-chon-thanh button.do:hover:not(:disabled) { background: #B91C1C; }
+.tv-chon-thanh button:disabled { opacity: .45; cursor: default; }
+.tv-o-chon { position: absolute; left: 10px; top: 10px; z-index: 2; width: 26px; height: 26px; border-radius: 7px; border: 2px solid #9CA3AF; background: rgba(255,255,255,.92); display: flex; align-items: center; justify-content: center; font: 800 16px Arial, sans-serif; font-style: normal; color: #fff; }
+.tv-so.chon .tv-o-chon { background: #2563EB; border-color: #2563EB; }
+.tv-so.chon .tv-bia { box-shadow: 0 0 0 3px #2563EB, 0 6px 18px rgba(0,0,0,.1); }
+.tv-so.che-do-chon .tv-ba { display: none; }
+.tv-so.che-do-chon .tv-nhan { left: 44px; }

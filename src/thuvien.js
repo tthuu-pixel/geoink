@@ -112,6 +112,8 @@ GI.thuVien = (function () {
     rac: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>',
     them: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   };
+  var chonNhieu = false, daChon = {};   // chế độ chọn nhiều sổ (để xoá / khôi phục một lượt)
+  function dsChon() { return Object.keys(daChon).map(timSo).filter(Boolean); }
   function ve() {
     var el = $('#thu-vien'), ps = prjSong();
     var muc = function (k, ic, ten, so, lop) { return '<button class="tv-muc' + (loc === k ? ' bat' : '') + (lop ? ' ' + lop : '') + '" data-loc="' + thoat(k) + '">' + ic + '<span>' + thoat(ten) + '</span>' + (so == null ? '' : '<b>' + so + '</b>') + '</button>'; };
@@ -128,14 +130,19 @@ GI.thuVien = (function () {
     else { ds = chiMuc.so.filter(function (s) { return !s.xoa && s.project === loc; }); tieuDe = timProject(loc).ten; }
     ds.sort(function (a, b) { return (b.sua || b.tao) - (a.sua || a.tao); });
     var the = ds.map(function (s) {
-      return '<div class="tv-so' + (s.id === soMo ? ' dang-mo' : '') + '" data-so="' + s.id + '"><div class="tv-bia">' + (anhBo[s.id] ? '<img src="' + anhBo[s.id] + '" alt="">' : '<span class="tv-cho"></span>') + (s.id === soMo ? '<i class="tv-nhan">Đang mở</i>' : '') + '</div>' +
+      return '<div class="tv-so' + (s.id === soMo ? ' dang-mo' : '') + (chonNhieu ? ' che-do-chon' : '') + (daChon[s.id] ? ' chon' : '') + '" data-so="' + s.id + '"><div class="tv-bia">' + (chonNhieu ? '<i class="tv-o-chon">' + (daChon[s.id] ? '✓' : '') + '</i>' : '') + (anhBo[s.id] ? '<img src="' + anhBo[s.id] + '" alt="">' : '<span class="tv-cho"></span>') + (s.id === soMo ? '<i class="tv-nhan">Đang mở</i>' : '') + '</div>' +
         '<div class="tv-dong"><div><b title="' + thoat(s.ten) + '">' + thoat(s.ten) + '</b><small>' + (rac ? 'Xoá lúc ' + gioVN(s.xoa) : ngayVN(s.sua || s.tao)) + '</small></div><button class="tv-ba" data-menu="' + s.id + '" title="Tuỳ chọn">⋯</button></div></div>';
     }).join('');
     var prjRac = rac ? chiMuc.project.filter(function (p) { return p.xoa; }) : [];
     el.innerHTML = '<div class="tv-dau"><button class="tv-ve" data-hd="ve">‹ Về sổ</button><h1>Thư viện</h1><span class="gian"></span><span id="tv-dong-bo"></span>' +
       '<button class="tv-nut an-android" data-hd="thuMuc" title="Mở thư mục chứa thư viện trên máy">Mở thư mục</button></div>' +
       '<div class="tv-than"><nav class="tv-trai">' + trai + '</nav><section class="tv-phai">' +
-      '<h2>' + thoat(tieuDe) + ' <small>' + ds.length + ' sổ</small>' + (!rac && loc !== 'tatCa' && loc !== 'khong' ? '<button class="tv-ba lon" data-menu-prj="' + loc + '" title="Tuỳ chọn project">⋯</button>' : '') + '</h2>' +
+      '<h2>' + thoat(tieuDe) + ' <small>' + ds.length + ' sổ</small>' + (!rac && loc !== 'tatCa' && loc !== 'khong' ? '<button class="tv-ba lon" data-menu-prj="' + loc + '" title="Tuỳ chọn project">⋯</button>' : '') +
+        (ds.length ? (chonNhieu ? '<span class="tv-chon-thanh"><b>Đã chọn ' + dsChon().length + '</b>' +
+          '<button data-hd="chonHet">' + (ds.length && ds.every(function (x) { return daChon[x.id]; }) ? 'Bỏ chọn tất cả' : 'Chọn tất cả') + '</button>' +
+          (rac ? '<button data-hd="khoiPhucChon"' + (dsChon().length ? '' : ' disabled') + '>Khôi phục</button><button class="do" data-hd="xoaChon"' + (dsChon().length ? '' : ' disabled') + '>Xoá hẳn</button>'
+            : '<button class="do" data-hd="xoaChon"' + (dsChon().length ? '' : ' disabled') + ' title="Xoá các sổ đã chọn (phím Delete)">Xoá</button>') +
+          '<button data-hd="xongChon">Xong</button></span>' : '<button class="tv-nut-chon" data-hd="batChon" title="Chọn nhiều sổ để xoá một lượt">☑ Chọn</button>') : '') + '</h2>' +
       (prjRac.length ? '<div class="tv-prj-rac">' + prjRac.map(function (p) { return '<div><span>' + IC.prj + thoat(p.ten) + ' <small>(project · xoá lúc ' + gioVN(p.xoa) + ')</small></span><button data-hd="khoiPhucPrj" data-id="' + p.id + '">Khôi phục</button><button class="do" data-hd="xoaHanPrj" data-id="' + p.id + '">Xoá hẳn</button></div>'; }).join('') + '</div>' : '') +
       '<div class="tv-luoi">' + (rac ? '' : '<button class="tv-so-moi" data-hd="soMoi"><span>' + IC.them + '</span>Sổ mới</button>') + the + '</div>' +
       (rac ? '<p class="tv-chu-y">Sổ và project trong Thùng rác tự xoá hẳn sau ' + NGAY_THUNG_RAC + ' ngày.</p>' : (!ds.length && loc !== 'tatCa' ? '' : '<p class="tv-chu-y">Trên máy tính, sổ và project bị xoá nằm trong Thùng rác, lấy lại được.</p>')) +
@@ -162,11 +169,17 @@ GI.thuVien = (function () {
     var t = e.target.closest('[data-hd],[data-loc],[data-so],[data-menu],[data-menu-prj]'); if (!t || !dangMo()) return;
     if (t.dataset.menu) { e.stopPropagation(); return menuSo(t.dataset.menu, t); }
     if (t.dataset.menuPrj) { e.stopPropagation(); return menuPrj(t.dataset.menuPrj, t); }
-    if (t.dataset.loc) { loc = t.dataset.loc; return ve(); }
+    if (t.dataset.loc) { loc = t.dataset.loc; chonNhieu = false; daChon = {}; return ve(); }
     var hd = t.dataset.hd;
     if (hd === 've') return dong();
     if (hd === 'thuMuc') { if (MT) kho('moThuMuc', 'chi-muc.json'); else app.thongBao('Chạy thử trên trình duyệt: thư viện lưu trong trình duyệt'); return; }
     if (hd === 'soMoi') return taoSoMoi();
+    if (hd === 'batChon') { chonNhieu = true; daChon = {}; return ve(); }
+    if (hd === 'xongChon') { chonNhieu = false; daChon = {}; return ve(); }
+    if (hd === 'chonHet') { var dsH = dsDangHien(), het = dsH.every(function (x) { return daChon[x.id]; }); daChon = {}; if (!het) dsH.forEach(function (x) { daChon[x.id] = 1; }); return ve(); }
+    if (hd === 'xoaChon') return xoaDaChon();
+    if (hd === 'khoiPhucChon') { dsChon().forEach(function (x) { delete x.xoa; danhDau(x); if (x.project && timProject(x.project) && timProject(x.project).xoa) x.project = null; }); var nK = dsChon().length; daChon = {}; chonNhieu = false; ghiChiMuc(); ve(); return app.thongBao('Đã khôi phục ' + nK + ' sổ'); }
+    if (t.dataset.so && chonNhieu && !t.dataset.menu) { if (daChon[t.dataset.so]) delete daChon[t.dataset.so]; else daChon[t.dataset.so] = 1; return ve(); }
     if (hd === 'themPrj') { var ten = hoiTen('Tên project mới', ''); if (!ten) return; var p = danhDau({ id: idMoi('p'), ten: ten, tao: Date.now() }); chiMuc.project.push(p); loc = p.id; ghiChiMuc(); return ve(); }
     if (hd === 'khoiPhucPrj') { var p2 = timProject(t.dataset.id), x = p2.xoa; delete p2.xoa; danhDau(p2); chiMuc.so.forEach(function (s) { if (s.project === p2.id && s.xoa === x) { delete s.xoa; danhDau(s); } }); ghiChiMuc(); loc = p2.id; return ve(); }
     if (hd === 'xoaHanPrj') {
@@ -181,6 +194,26 @@ GI.thuVien = (function () {
       if (!app.hoiBoThayDoi()) return;
       (soMo && app.daSua() ? luuSo(false) : Promise.resolve()).then(function () { moSo(id); });
     }
+  }
+  function dsDangHien() {
+    if (loc === 'rac') return chiMuc.so.filter(function (s) { return s.xoa; });
+    if (loc === 'tatCa') return chiMuc.so.filter(function (s) { return !s.xoa; });
+    if (loc === 'khong') return chiMuc.so.filter(function (s) { return !s.xoa && (!s.project || !timProject(s.project) || timProject(s.project).xoa); });
+    return chiMuc.so.filter(function (s) { return !s.xoa && s.project === loc; });
+  }
+  // xoá các sổ đã chọn: hỏi lại trước; ở Thùng rác thì xoá hẳn, chỗ khác thì đưa vào Thùng rác
+  function xoaDaChon() {
+    var ds = dsChon(); if (!ds.length) return;
+    var ten = ds.slice(0, 3).map(function (x) { return '“' + x.ten + '”'; }).join(', ') + (ds.length > 3 ? ' và ' + (ds.length - 3) + ' sổ khác' : '');
+    if (loc === 'rac') {
+      if (!xacNhan('Xoá hẳn ' + ds.length + ' sổ: ' + ten + '?\n\nKhông lấy lại được.')) return;
+      ds.forEach(function (x) { xoaHan(x.id); }); chiMuc.so = chiMuc.so.filter(function (x) { return ds.indexOf(x) < 0; });
+      daChon = {}; chonNhieu = false; ghiChiMuc(); ve(); return app.thongBao('Đã xoá hẳn ' + ds.length + ' sổ');
+    }
+    if (!xacNhan('Xoá ' + ds.length + ' sổ: ' + ten + '?\n\nSổ sẽ vào Thùng rác, lấy lại được trong ' + NGAY_THUNG_RAC + ' ngày.')) return;
+    var luc = Date.now();
+    ds.forEach(function (x) { x.xoa = luc; danhDau(x); if (x.id === soMo) { app.moi(true); soMo = null; } });
+    daChon = {}; chonNhieu = false; ghiChiMuc(); ve(); app.thongBao('Đã chuyển ' + ds.length + ' sổ vào Thùng rác');
   }
   var menuEl = null;
   function dongMenu() { if (menuEl) { menuEl.remove(); menuEl = null; } }
@@ -239,6 +272,13 @@ GI.thuVien = (function () {
   function khoiTao(h) {
     app = h;
     $('#thu-vien').addEventListener('click', bam);
+    // phím Delete: xoá các sổ đang chọn (có hỏi lại) · Esc: thoát chế độ chọn · Ctrl+A: chọn tất cả
+    document.addEventListener('keydown', function (e) {
+      if (!dangMo() || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) return;
+      if ((e.key === 'Delete' || e.key === 'Backspace') && chonNhieu && dsChon().length) { e.preventDefault(); e.stopPropagation(); xoaDaChon(); }
+      else if (e.key === 'Escape' && chonNhieu) { e.preventDefault(); e.stopPropagation(); chonNhieu = false; daChon = {}; ve(); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); e.stopPropagation(); chonNhieu = true; daChon = {}; dsDangHien().forEach(function (x) { daChon[x.id] = 1; }); ve(); }
+    }, true);
     document.addEventListener('pointerdown', function (e) { if (menuEl && !e.target.closest('.tv-menu')) dongMenu(); });
     napChiMuc().catch(function () { });
     if (GI.dongBo) GI.dongBo.khoiTao(noiBo);
