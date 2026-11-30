@@ -15,6 +15,7 @@
      BIỂU TƯỢNG (SVG 24 × 24)
      ===================================================================== */
   var BT = {
+    ghim: '<path d="M9 3h6M10 3v6l-3 4h10l-3-4V3M12 13v8"/>',
     menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
     caiDat: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
     xuong: '<path d="M6 9l6 6 6-6"/>',
@@ -1000,6 +1001,15 @@
   }
 
   var giaTri = {};   // toạ độ đã tính của trang hiện tại
+  // Ghim màn hình: giữ nguyên chiều ngang (không kéo / cuộn sang trái phải), chỉ cuộn lên xuống
+  var ghimX = null;   // khác null: đang ghim
+  try { if (localStorage.getItem('geoink_ghim') === '1') ghimX = true; } catch (e) { }
+  function datGhim(bat) {
+    ghimX = bat ? true : null;
+    try { localStorage.setItem('geoink_ghim', bat ? '1' : '0'); } catch (e) { }
+    capNhatNutBat(); canVe();
+    thongBao(bat ? 'Đã ghim màn hình: chỉ cuộn lên xuống bằng con lăn chuột, không kéo sang ngang' : 'Đã bỏ ghim: kéo, cuộn được mọi hướng');
+  }
   function ve() {
     if (thietLap().kieu === 'trang' && !trang().pdf) { giuKhungA4(); if ($('#ds-trang-pdf [data-to]') || !$('#ds-trang-pdf').children.length) { if (daSua && Date.now() - dsToLuc > 1500) veDsToA4(true); else veDsToA4(false); } }
     if (typeof capNhatThanhNhanh === 'function') { try { capNhatThanhNhanh(); } catch (e) { } }
@@ -1790,7 +1800,7 @@
       var ds = Object.keys(conTroDS).map(function (k) { return conTroDS[k]; }); if (ds.length < 2) return;
       var d = Math.hypot(ds[0].x - ds[1].x, ds[0].y - ds[1].y), m = { x: (ds[0].x + ds[1].x) / 2, y: (ds[0].y + ds[1].y) / 2 };
       var s2 = Math.max(0.2, Math.min(6, chum.s * d / chum.d)), Mw = { x: chum.m.x / chum.s + chum.V.x, y: chum.m.y / chum.s + chum.V.y };
-      V.s = s2; V.x = Mw.x - m.x / V.s; V.y = Mw.y - m.y / V.s; capNhatThongTin(); canVe(); return;
+      V.s = s2; V.x = Mw.x - (ghimX !== null ? chum.m.x : m.x) / V.s; V.y = Mw.y - m.y / V.s; capNhatThongTin(); canVe(); return;   // đang ghim: hai ngón chỉ phóng to và kéo lên xuống
     }
     var M = veTG(p.x, p.y); conTro = M;
     if (netDang && netDang.compa) { quayCompa(netDang.compa, M); veNhap(); canVe(); return; }
@@ -1808,7 +1818,7 @@
       veNhapSau(); return;
     }
     if (dangKeo) {
-      if (dangKeo.loai === 'trang') { V.x = dangKeo.V.x - (p.x - dangKeo.p.x) / V.s; V.y = dangKeo.V.y - (p.y - dangKeo.p.y) / V.s; canVe(); return; }
+      if (dangKeo.loai === 'trang') { V.x = ghimX !== null ? dangKeo.V.x : dangKeo.V.x - (p.x - dangKeo.p.x) / V.s; V.y = dangKeo.V.y - (p.y - dangKeo.p.y) / V.s; canVe(); return; }
       if (dangKeo.loai === 'tay') { tay(M); veNhap(M); return; }
       if (dangKeo.loai === 'laser') { laser.push({ x: M.x, y: M.y, t: performance.now() }); return; }
       if (dangKeo.loai === 'diem') {
@@ -1951,7 +1961,7 @@
     e.preventDefault(); var p = toaDo(e);
     // Ctrl + lăn (hoặc chụm hai ngón trên bàn di chuột): phóng to / thu nhỏ; lăn thường: cuộn lên xuống, Shift + lăn: cuộn ngang
     if (e.ctrlKey) thuPhong(Math.exp(-e.deltaY * (Math.abs(e.deltaY) < 40 ? 0.01 : 0.0025)), p.x, p.y);
-    else { var dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX, dy = e.shiftKey && !e.deltaX ? 0 : e.deltaY, he = e.deltaMode === 1 ? 32 : 1; V.x += dx * he / V.s; V.y += dy * he / V.s; canVe(); }
+    else { var dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX, dy = e.shiftKey && !e.deltaX ? 0 : e.deltaY; if (ghimX !== null) { dx = 0; dy = e.shiftKey && !e.deltaX ? 0 : e.deltaY; } var he = e.deltaMode === 1 ? 32 : 1; V.x += dx * he / V.s; V.y += dy * he / V.s; canVe(); }
   }, { passive: false });
   function huyNetDang() { netDang = null; nctx.setTransform(1, 0, 0, 1, 0, 0); nctx.clearRect(0, 0, cvN.width, cvN.height); }
 
@@ -2040,6 +2050,7 @@
   function capNhatNutBat() {
     var nt = $('[data-lenh="truc"]'); if (nt) nt.classList.toggle('bat', !!trang().truc);
     var ns = $('#nut-so-do'); if (ns) ns.classList.toggle('bat', hienSo);
+    var ng = $('[data-lenh="ghim"]'); if (ng) ng.classList.toggle('bat', ghimX !== null);
   }
   function capNhatTieuDe() {
     var ten = tenHienThi();
@@ -2308,6 +2319,7 @@
       }
       ghiLichSu(); tl.trang.splice(tl.so + 1, 0, trangMoi(trang().nen)); tl.so++; sauKhiDoiTrang(); thongBao('Đã thêm trang ' + (tl.so + 1));
     },
+    ghim: function () { datGhim(ghimX === null); },
     truc: function () { ghiLichSu(); trang().truc = !trang().truc; if (trang().truc) { V.x = -W / 2 / V.s; V.y = -Hh / 2 / V.s; } capNhatNutBat(); canVe(); },
     soDo: function () { hienSo = !hienSo; capNhatNutBat(); canVe(); },
     nhapTex: function () { LENH.nhapTikz(); },
